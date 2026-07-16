@@ -1,0 +1,161 @@
+// Prisma schema for the Movie Ticket Booking System
+// Run: npx prisma generate && npx prisma migrate dev --name init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// User
+// ---------------------------------------------------------------------------
+model User {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  password   String
+  full_name  String
+  phone      String?
+  is_admin   Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  bookings Booking[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Movie
+// ---------------------------------------------------------------------------
+model Movie {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  poster_url  String?
+  backdrop_url String?
+  genre       String?
+  duration_mins Int?
+  rating      Float?
+  release_date DateTime?
+  featured    Boolean  @default(false)
+  created_at  DateTime @default(now())
+
+  shows Show[]
+
+  @@map("movies")
+}
+
+// ---------------------------------------------------------------------------
+// Theatre
+// ---------------------------------------------------------------------------
+model Theatre {
+  id         String   @id @default(uuid())
+  name       String
+  address    String?
+  city       String?
+  created_at DateTime @default(now())
+
+  screens Screen[]
+  shows   Show[]
+
+  @@map("theatres")
+}
+
+// ---------------------------------------------------------------------------
+// Screen (belongs to a Theatre, has a seat grid)
+// ---------------------------------------------------------------------------
+model Screen {
+  id            String   @id @default(uuid())
+  theatre_id    String
+  screen_number Int
+  rows_count    Int
+  seats_per_row Int
+  created_at    DateTime @default(now())
+
+  theatre Theatre @relation(fields: [theatre_id], references: [id], onDelete: Cascade)
+  shows   Show[]
+
+  @@map("screens")
+}
+
+// ---------------------------------------------------------------------------
+// Show (a movie playing on a screen in a theatre at a given time)
+// ---------------------------------------------------------------------------
+model Show {
+  id             String   @id @default(uuid())
+  movie_id       String
+  theatre_id     String
+  screen_id      String
+  show_date      DateTime
+  show_time       String
+  price_per_seat Float
+  created_at     DateTime @default(now())
+
+  movie    Movie    @relation(fields: [movie_id], references: [id], onDelete: Cascade)
+  theatre  Theatre  @relation(fields: [theatre_id], references: [id], onDelete: Cascade)
+  screen   Screen   @relation(fields: [screen_id], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@map("shows")
+}
+
+// ---------------------------------------------------------------------------
+// Booking (a user reserving seats for a show)
+// ---------------------------------------------------------------------------
+model Booking {
+  id             String   @id @default(uuid())
+  user_id        String?
+  show_id        String
+  customer_name  String
+  customer_email String
+  customer_phone String?
+  seat_numbers   String[] // PostgreSQL native text array
+  total_amount   Float
+  status         String   @default("confirmed") // confirmed | cancelled
+  created_at     DateTime @default(now())
+
+  user     User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  show     Show     @relation(fields: [show_id], references: [id], onDelete: Cascade)
+  payment  Payment?
+  emailLog EmailLog?
+
+  @@map("bookings")
+}
+
+// ---------------------------------------------------------------------------
+// Payment (one-to-one with Booking)
+// ---------------------------------------------------------------------------
+model Payment {
+  id         String   @id @default(uuid())
+  booking_id String   @unique
+  payment_id String   // external payment reference (e.g. Razorpay / Stripe)
+  amount     Float
+  method     String   @default("card") // card | upi | netbanking | wallet
+  status     String   @default("success") // success | failed | pending
+  created_at DateTime @default(now())
+
+  booking Booking @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+// ---------------------------------------------------------------------------
+// EmailLog (tracks lifecycle of a booking confirmation email)
+// ---------------------------------------------------------------------------
+model EmailLog {
+  id              String    @id @default(uuid())
+  booking_id      String    @unique
+  recipient_email String
+  status          String    @default("queued") // queued | retrying | sent | failed
+  attempts        Int       @default(0)
+  error_message   String?
+  last_attempt_at DateTime?
+  created_at      DateTime  @default(now())
+
+  booking Booking @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+
+  @@map("email_logs")
+}
